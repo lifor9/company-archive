@@ -1,0 +1,10 @@
+{
+  "name": "company-analysis-pages",
+  "version": "1.0.0",
+  "description": "모닝 브리핑 단일 기업 분석 인터랙티브 웹 아카이브 (GitHub Pages)",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-archive.mjs",
+    "preview": "node scripts/preview-server.mjs"
+  }
+}
