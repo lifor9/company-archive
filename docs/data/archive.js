@@ -1,6 +1,6 @@
 window.__COMPANY_ARCHIVE_DATA__ = {
   "version": 2,
-  "generatedAt": "2026-12-08T04:12:07.551Z",
+  "generatedAt": "2026-12-08T04:14:22.307Z",
   "totalBriefings": 7,
   "totalCompanies": 5,
   "companies": [
