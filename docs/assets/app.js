@@ -76,6 +76,11 @@ async function initApp() {
     document.getElementById('themeBtn').textContent = '☀️ 라이트';
   }
 
+  const savedCollapsed = localStorage.getItem('CA_GH_SIDEBAR_COLLAPSED');
+  if (savedCollapsed === '1' || (savedCollapsed === null && window.innerWidth <= 920)) {
+    toggleSidebar(true);
+  }
+
   loadLocalOverlay();
 
   try {
@@ -120,9 +125,38 @@ async function initApp() {
   renderAll();
 }
 
-function toggleMobileSidebar() {
-  document.getElementById('sidebar').classList.toggle('open');
+function toggleSidebar(forceCollapse) {
+  const shell = document.getElementById('appShell');
+  const btn = document.getElementById('sidebarToggleBtn');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (!shell) return;
+  const nextCollapsed = typeof forceCollapse === 'boolean'
+    ? forceCollapse
+    : !shell.classList.contains('sidebar-collapsed');
+  shell.classList.toggle('sidebar-collapsed', nextCollapsed);
+  if (btn) {
+    btn.textContent = nextCollapsed ? '☰ 종목 목록' : '◀ 메뉴 숨김';
+  }
+  if (backdrop) {
+    backdrop.classList.toggle('show', !nextCollapsed && window.innerWidth <= 920);
+  }
+  localStorage.setItem('CA_GH_SIDEBAR_COLLAPSED', nextCollapsed ? '1' : '0');
 }
+
+window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+    e.preventDefault();
+    toggleSidebar();
+  }
+});
+
+window.addEventListener('resize', () => {
+  const shell = document.getElementById('appShell');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (shell && backdrop) {
+    backdrop.classList.toggle('show', !shell.classList.contains('sidebar-collapsed') && window.innerWidth <= 920);
+  }
+});
 
 function stanceClass(stance) {
   switch (stance) {
@@ -149,7 +183,9 @@ function selectCompany(id) {
   selectedCompanyId = id;
   selectedSnapshotIdx = 0;
   history.replaceState(null, '', `#${encodeURIComponent(id)}`);
-  document.getElementById('sidebar').classList.remove('open');
+  if (window.innerWidth <= 920) {
+    toggleSidebar(true);
+  }
   renderAll();
 }
 

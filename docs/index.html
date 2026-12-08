@@ -9,7 +9,7 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <button class="mobile-menu-btn" onclick="toggleMobileSidebar()" aria-label="종목 목록 열기">☰ 종목</button>
+      <button id="sidebarToggleBtn" onclick="toggleSidebar()" title="사이드 메뉴 접기/펼치기 (단축키: Ctrl+B)" aria-label="사이드 메뉴 토글">◀ 메뉴 숨김</button>
       <div class="brand-logo">CA</div>
       <div>
         <div class="brand-title">단일 기업 분석 웹 아카이브</div>
@@ -24,7 +24,8 @@
     </div>
   </header>
 
-  <div class="app-shell">
+  <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="toggleSidebar(true)"></div>
+  <div class="app-shell" id="appShell">
     <aside class="sidebar" id="sidebar">
       <input type="text" id="searchInput" placeholder="종목명, 코드, 촉매 검색..." oninput="renderSidebar()" />
       <div class="filter-row" id="stanceFilters">

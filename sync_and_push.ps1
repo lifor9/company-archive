@@ -34,7 +34,7 @@ if (-not $NoPush -and (Test-Path (Join-Path $ProjectRoot ".git"))) {
   $Status = git status --porcelain
   if ($Status) {
     $Today = Get-Date -Format "yyyy-MM-dd HH:mm"
-    git add briefings updates docs
+    git add briefings updates docs .github README.md
     git commit -m "chore: update company analysis archive ($Today)"
     $Remotes = git remote
     if ($Remotes) {

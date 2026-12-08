@@ -28,8 +28,9 @@ company-analysis-pages/
 
 ## 최초 GitHub Pages 배포 방법 (1회 설정)
 
-1. GitHub에서 새 저장소(예: `company-archive`)를 생성합니다. *(개인 투자 노트라면 Public 또는 GitHub Pro의 Private Pages 사용 가능)*
-2. 현재 `company-analysis-pages` 폴더에서 아래 명령어를 실행합니다:
+1. GitHub에서 **Public(공개)** 저장소(예: `company-archive`)를 생성합니다. *(GitHub 무료 플랜은 Public 저장소에서만 GitHub Pages가 지원되며, Private 저장소에서 Pages를 쓰려면 GitHub Pro 이상이 필요합니다.)*
+2. 생성한 GitHub 저장소 웹페이지 → **Settings** → **Pages** 메뉴로 먼저 이동하여 **Build and deployment > Source**를 **`GitHub Actions`**로 선택합니다.
+3. 현재 `company-analysis-pages` 폴더에서 아래 명령어를 실행해 소스를 푸시합니다:
    ```powershell
    cd e:\workspaces\works\sw\company-analysis-pages
    git init
@@ -39,9 +40,14 @@ company-analysis-pages/
    git remote add origin https://github.com/<본인계정>/<저장소명>.git
    git push -u origin main
    ```
-3. GitHub 저장소 웹페이지 → **Settings** → **Pages** 메뉴로 이동합니다.
-   - **Build and deployment > Source**를 **`GitHub Actions`** 로 선택합니다.
-   - 약 20~30초 뒤 `https://<본인계정>.github.io/<저장소명>/` 주소로 인터랙티브 웹이 게시됩니다. (스마트폰 홈 화면에 추가해 앱처럼 열람 가능)
+4. 약 30~60초 뒤 GitHub **Actions** 탭의 배포 작업이 초록색 체크로 완료되면 `https://<본인계정>.github.io/<저장소명>/` 주소로 접속합니다. *(주의: 뒤에 `/docs/`를 붙이지 마세요!)*
+
+### 🛠️ 404 오류가 발생할 때 점검 체크리스트
+- **원인 1 (가장 흔함 — Push 이후에 Pages Source를 `GitHub Actions`로 변경한 경우):** 첫 `git push` 시점에는 Pages 설정이 꺼져 있어 첫 워크플로가 실패(`Get Pages site failed`)하고, 이후 Settings를 바꿔도 자동 재실행되지 않아 404가 뜹니다.
+  - **해결:** GitHub 상단 **`Actions`** 탭 → **`Build and Deploy Company Analysis Archive to GitHub Pages`** 클릭 → 우측 **`Run workflow`**(또는 실패한 실행 내역의 **`Re-run all jobs`**)를 클릭하거나, 새 커밋을 한 번 `git push` 하면 즉시 배포됩니다.
+- **원인 2 (`Source`가 `Deploy from a branch`로 되어 있는 경우):** `Source`를 **`GitHub Actions`**로 바꾸거나, 브랜치 직접 배포를 유지하려면 폴더를 `/ (root)`가 아닌 **`/docs`**로 선택 후 **Save**를 누르세요.
+- **원인 3 (저장소가 Private인 경우):** 무료 플랜에서는 Private 저장소의 Pages URL이 404를 반환합니다. **Settings → General → Danger Zone**에서 저장소를 **Public**으로 변경하세요.
+- **원인 4 (접속 URL 확인):** `docs/` 폴더 자체가 사이트 루트로 배포되므로 `.../company-archive/docs/`가 아니라 **`https://<본인계정>.github.io/<저장소명>/`** 으로 접속해야 합니다.
 
 ---
 
