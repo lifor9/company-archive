@@ -231,6 +231,33 @@ function renderSidebar() {
   }).join('');
 }
 
+function renderGenericTable(tbl, highlightSignalCols = false) {
+  if (!tbl || !tbl.headers?.length) return '';
+  return `
+    <div style="overflow-x:auto;">
+      <table class="data-table">
+        <thead>
+          <tr>
+            ${tbl.headers.map(h => `<th>${esc(h)}</th>`).join('')}
+          </tr>
+        </thead>
+        <tbody>
+          ${(tbl.rows || []).map(row => `
+            <tr>
+              ${row.map((cell, ci) => {
+                let style = ci === 0 ? 'font-weight:700;' : '';
+                if (highlightSignalCols && ci === 1) style += 'color:var(--emerald); font-weight:600;';
+                if (highlightSignalCols && ci === 2) style += 'color:var(--rose); font-weight:600;';
+                return `<td style="${style}">${esc(cell)}</td>`;
+              }).join('')}
+            </tr>
+          `).join('')}
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
 function renderMain() {
   const container = document.getElementById('mainContent');
   const comp = getCurrentCompany();
@@ -254,8 +281,28 @@ function renderMain() {
   const latestFin = annRows.length ? annRows[annRows.length - 1] : null;
   const risks = snap.risks || [];
   const checkedCount = risks.filter(r => r.checked).length;
+
   const orderAmtRow = (snap.orderInfo?.rows || []).find(r => /금액/.test(r.key));
   const orderRatioRow = (snap.orderInfo?.rows || []).find(r => /매출\s*대비/.test(r.key));
+  const kpiOrderMain = orderRatioRow
+    ? '매출 ' + orderRatioRow.value
+    : (snap.orderInfo?.approxRatio ? '매출 ' + snap.orderInfo.approxRatio : (snap.operations?.backlog || '-'));
+  const kpiOrderSub = orderAmtRow
+    ? orderAmtRow.value
+    : (snap.orderInfo?.approxAmount ? '약 ' + snap.orderInfo.approxAmount : (snap.operations?.backlog ? '수주잔고 기준' : '공시/수주'));
+
+  const bsRows = snap.financialsAnnual?.balanceSheetTable?.rows || [];
+  const latestBs = bsRows.length ? bsRows[bsRows.length - 1] : null;
+  const kpi4Label = snap.shareholders?.totalPct ? '최대주주 측 지분' : (latestBs ? `${latestBs[0]} 부채비율` : '최대주주 지분');
+  const kpi4Val = snap.shareholders?.totalPct
+    ? snap.shareholders.totalPct + '%'
+    : (latestBs ? latestBs[latestBs.length - 1] : '-');
+  const kpi4Sub = snap.shareholders?.items?.[0]
+    ? `${snap.shareholders.items[0].name} ${snap.shareholders.items[0].pct}%`
+    : (latestBs ? `자본 ${latestBs[3] || '-'}억` : '지분/재무');
+
+  const dateCounts = {};
+  for (const s of comp.snapshots) dateCounts[s.date] = (dateCounts[s.date] || 0) + 1;
 
   container.innerHTML = `
     <section class="hero-card">
@@ -270,7 +317,7 @@ function renderMain() {
             </select>
           </div>
           ${snap.catalyst ? `<div class="hero-catalyst"><strong>⚡ 선정 촉매:</strong> ${esc(snap.catalyst)}</div>` : ''}
-          ${snap.marketSummary ? `<div class="market-context-banner"><strong>🌐 당일 시장 배경 (${esc(snap.date)}):</strong> ${esc(snap.marketSummary)}</div>` : ''}
+          ${snap.marketSummary ? `<div class="market-context-banner"><strong>🌐 당일 핵심 요약 (${esc(snap.date)}):</strong> ${esc(snap.marketSummary)}</div>` : ''}
           <div class="hero-meta-bar">
             <span>📅 <strong>기준일:</strong> ${esc(snap.date)}</span>
             ${snap.dataBasis ? `<span>📚 <strong>자료 기준:</strong> ${esc(snap.dataBasis)}</span>` : ''}
@@ -282,8 +329,8 @@ function renderMain() {
           <div style="font-size:11.5px; color:var(--text-3); font-weight:700; margin-bottom:5px;">💹 기준일 대비 수익률 계산</div>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:center;">
             <div>
-              <div style="font-size:11px; color:var(--text-3);">분석일 종가</div>
-              <div style="font-size:14.5px; font-weight:800;">${refPrice ? fmtNum(refPrice) + '원' : '-'}</div>
+              <div style="font-size:11px; color:var(--text-3);">문서 기준가</div>
+              <div style="font-size:14.5px; font-weight:800;">${refPrice ? fmtNum(refPrice) + '원' : '미기재'}</div>
             </div>
             <div>
               <div style="font-size:11px; color:var(--text-3);">현재가 입력</div>
@@ -307,17 +354,17 @@ function renderMain() {
       <div class="kpi-card emerald">
         <div class="kpi-label">${latestFin ? `${esc(latestFin.year)} 영업이익률` : '영업이익률'}</div>
         <div class="kpi-val">${latestFin && latestFin.opMargin !== null ? latestFin.opMargin + '%' : '-'}</div>
-        <div class="kpi-sub">순이익 ${latestFin ? fmtNum(latestFin.netIncome) + '억' : '-'}</div>
+        <div class="kpi-sub">${snap.financialsAnnual?.avgMargin ? `5년 평균 ${esc(snap.financialsAnnual.avgMargin)}` : `순이익 ${latestFin ? fmtNum(latestFin.netIncome) + '억' : '-'}`}</div>
       </div>
       <div class="kpi-card amber">
-        <div class="kpi-label">신규 수주 규모</div>
-        <div class="kpi-val">${orderRatioRow ? '매출 ' + esc(orderRatioRow.value) : '-'}</div>
-        <div class="kpi-sub">${orderAmtRow ? esc(orderAmtRow.value) : '공시 수주'}</div>
+        <div class="kpi-label">신규 수주 / 잔고</div>
+        <div class="kpi-val">${esc(kpiOrderMain)}</div>
+        <div class="kpi-sub">${esc(kpiOrderSub)}</div>
       </div>
       <div class="kpi-card violet">
-        <div class="kpi-label">최대주주 측 지분</div>
-        <div class="kpi-val">${snap.shareholders?.totalPct ? snap.shareholders.totalPct + '%' : '-'}</div>
-        <div class="kpi-sub">${snap.shareholders?.items?.[0] ? `${esc(snap.shareholders.items[0].name)} ${snap.shareholders.items[0].pct}%` : '-'}</div>
+        <div class="kpi-label">${esc(kpi4Label)}</div>
+        <div class="kpi-val">${esc(kpi4Val)}</div>
+        <div class="kpi-sub">${esc(kpi4Sub)}</div>
       </div>
       <div class="kpi-card rose">
         <div class="kpi-label">리스크 체크리스트</div>
@@ -340,9 +387,12 @@ function renderMain() {
         <button class="nav-tab ${activeTab === 'raw' ? 'active' : ''}" onclick="switchTab('raw')">📄 원문</button>
       </div>
       <div style="display:flex; align-items:center; gap:6px;">
-        <span style="font-size:12px; color:var(--text-3);">기준일:</span>
-        <select onchange="changeSnapshot(this.value)" style="width:auto; font-size:12px; padding:4px 8px; font-weight:700;">
-          ${comp.snapshots.map((s, idx) => `<option value="${idx}" ${idx === selectedSnapshotIdx ? 'selected' : ''}>${esc(s.date)}</option>`).join('')}
+        <span style="font-size:12px; color:var(--text-3);">브리핑 버전:</span>
+        <select onchange="changeSnapshot(this.value)" style="width:auto; max-width:260px; font-size:12px; padding:4px 8px; font-weight:700;">
+          ${comp.snapshots.map((s, idx) => {
+            const label = dateCounts[s.date] > 1 && s.sourceLabel ? `${s.date} (${s.sourceLabel})` : s.date;
+            return `<option value="${idx}" ${idx === selectedSnapshotIdx ? 'selected' : ''}>${esc(label)}</option>`;
+          }).join('')}
         </select>
       </div>
     </div>
@@ -370,8 +420,16 @@ function renderTab(comp, snap) {
 
   if (activeTab === 'dashboard') {
     const pm = snap.overview?.productMix || [];
+    const keyBullets = snap.overview?.keyBullets || [];
+    const productTable = snap.overview?.productTable || null;
+    const opsItems = snap.operations?.items || [];
+    const invPts = snap.investmentPoints?.points || [];
+    const invAssump = snap.investmentPoints?.assumptions || [];
     const vc = snap.industry?.valueChain || [];
+    const indParas = snap.industry?.paragraphs || [];
     const sh = snap.shareholders?.items || [];
+    const hasScenarios = !!(snap.scenarios?.bull || snap.scenarios?.base || snap.scenarios?.bear);
+
     return `
       ${snap.verdict ? `
         <div class="verdict-box" style="margin-bottom:16px;">
@@ -380,18 +438,37 @@ function renderTab(comp, snap) {
         </div>
       ` : ''}
 
+      ${snap.summaryTable ? `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-header">
+            <div class="card-title">📋 기업 요약 및 투자 개요</div>
+            <span class="badge">Executive Summary</span>
+          </div>
+          ${renderGenericTable(snap.summaryTable)}
+        </div>
+      ` : ''}
+
       <div class="grid-2" style="margin-bottom:16px;">
         <div class="card">
           <div class="card-header">
-            <div class="card-title">🏢 사업 모델 & 밸류체인</div>
+            <div class="card-title">🏢 사업 모델 & 산업·경쟁 구도</div>
           </div>
           ${(snap.overview?.paragraphs || []).map(p => `<p class="prose-p">${esc(p)}</p>`).join('')}
-          ${snap.overview?.essence ? `<div style="background:var(--surface-2); border-left:3px solid var(--primary); padding:8px 11px; border-radius:6px; font-size:12.8px; margin:9px 0;"><strong>사업의 본질:</strong> ${esc(snap.overview.essence)}</div>` : ''}
+          ${keyBullets.length ? `
+            <ul class="prose-list" style="margin:8px 0 10px;">
+              ${keyBullets.map(b => `<li><strong>${esc(b.key)}:</strong> ${esc(b.value)}</li>`).join('')}
+            </ul>
+          ` : ''}
+          ${snap.overview?.essence ? `<div style="background:var(--surface-2); border-left:3px solid var(--primary); padding:8px 11px; border-radius:6px; font-size:12.8px; margin:9px 0;"><strong>핵심 본질·차별화:</strong> ${esc(snap.overview.essence)}</div>` : ''}
           ${vc.length ? `
-            <div class="vc-flow">
-              ${vc.map((s, i) => `<span class="vc-step ${/CCSS|설비/.test(s) ? 'highlight' : ''}">${esc(s)}</span>${i < vc.length - 1 ? '<span>→</span>' : ''}`).join('')}
+            <div style="margin-top:10px;">
+              <div style="font-size:12px; font-weight:800; color:var(--text-2); margin-bottom:4px;">🔗 밸류체인 흐름</div>
+              <div class="vc-flow">
+                ${vc.map((s, i) => `<span class="vc-step ${/CCSS|설비|발주|PECVD|장비/.test(s) ? 'highlight' : ''}">${esc(s)}</span>${i < vc.length - 1 ? '<span>→</span>' : ''}`).join('')}
+              </div>
             </div>
           ` : ''}
+          ${indParas.map(p => `<p class="prose-p" style="margin-top:6px;">${esc(p)}</p>`).join('')}
           ${(snap.industry?.drivers || snap.industry?.constraints) ? `
             <div class="grid-equal" style="margin-top:10px; gap:10px;">
               <div style="background:var(--emerald-soft); border:1px solid var(--emerald-border); padding:9px 11px; border-radius:8px; font-size:12.4px;">
@@ -405,13 +482,13 @@ function renderTab(comp, snap) {
         </div>
 
         <div class="card" style="display:flex; flex-direction:column; gap:14px;">
-          <div>
-            <div class="card-header" style="margin-bottom:8px;">
-              <div class="card-title">🧩 매출 제품 구성</div>
-            </div>
-            ${pm.length ? `
+          ${pm.length ? `
+            <div>
+              <div class="card-header" style="margin-bottom:8px;">
+                <div class="card-title">🧩 매출 제품 구성</div>
+              </div>
               <div class="share-bar">
-                ${pm.map((it, i) => `<div class="share-seg" style="width:${it.sharePct || 50}%; background:${palette[i % palette.length]};"></div>`).join('')}
+                ${pm.map((it, i) => `<div class="share-seg" style="width:${it.sharePct || (100 / pm.length)}%; background:${palette[i % palette.length]};"></div>`).join('')}
               </div>
               ${pm.map((it, i) => `
                 <div style="display:flex; justify-content:space-between; font-size:12.6px; margin-top:4px;">
@@ -419,45 +496,111 @@ function renderTab(comp, snap) {
                   <span>${it.amountEok ? fmtNum(it.amountEok) + '억원' : ''} ${it.sharePct ? `(${it.sharePct}%)` : ''}</span>
                 </div>
               `).join('')}
-            ` : `<p class="prose-p">제품 비중 정보 없음</p>`}
-          </div>
+            </div>
+          ` : ''}
 
           ${(snap.orderInfo?.rows?.length) ? `
-            <div style="border-top:1px solid var(--border); padding-top:10px;">
-              <div style="font-size:13.2px; font-weight:800; margin-bottom:6px;">📑 신규 수주 요약</div>
+            <div style="${pm.length ? 'border-top:1px solid var(--border); padding-top:10px;' : ''}">
+              <div style="font-size:13.2px; font-weight:800; margin-bottom:6px;">📑 신규 수주·촉매 요약</div>
               <table class="data-table">
                 <tbody>
-                  ${snap.orderInfo.rows.slice(0, 6).map(r => `<tr><th>${esc(r.key)}</th><td class="num"><strong>${esc(r.value)}</strong></td></tr>`).join('')}
+                  ${snap.orderInfo.rows.map(r => `<tr><th>${esc(r.key)}</th><td class="num"><strong>${esc(r.value)}</strong></td></tr>`).join('')}
                 </tbody>
               </table>
+              ${(snap.orderInfo.notes?.length) ? `<p class="prose-p" style="margin-top:8px; font-size:12.2px;">💡 ${esc(snap.orderInfo.notes[0])}</p>` : ''}
+            </div>
+          ` : `
+            <div>
+              <div class="card-header" style="margin-bottom:8px;">
+                <div class="card-title">⚡ 핵심 촉매 & 투자 포인트</div>
+              </div>
+              ${snap.catalyst ? `<p class="prose-p"><strong>신규 촉매:</strong> ${esc(snap.catalyst)}</p>` : ''}
+              ${invPts.length ? `<ul class="prose-list">${invPts.map(pt => `<li>${esc(pt)}</li>`).join('')}</ul>` : ''}
+            </div>
+          `}
+
+          ${opsItems.length ? `
+            <div style="border-top:1px solid var(--border); padding-top:10px;">
+              <div style="font-size:13.2px; font-weight:800; margin-bottom:6px;">🏭 생산·공급망·수주잔고</div>
+              <ul class="prose-list">
+                ${opsItems.map(op => `<li><strong>${esc(op.key)}:</strong> ${esc(op.value)}</li>`).join('')}
+              </ul>
             </div>
           ` : ''}
         </div>
       </div>
 
+      ${productTable ? `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-header">
+            <div class="card-title">🛠️ 주요 제품·서비스 포트폴리오 및 수익 모델</div>
+          </div>
+          ${renderGenericTable(productTable)}
+        </div>
+      ` : ''}
+
       <div class="card" style="margin-bottom:16px;">
         <div class="card-header">
-          <div class="card-title">📈 최근 5개년 연결 실적 추이 <span class="badge">이중축 차트</span></div>
+          <div class="card-title">📈 연결 실적 추이 <span class="badge">이중축 차트</span></div>
           <button class="btn-sm" onclick="toggleChartAxis()">${chartAxisMode === 'dual' ? '단일 축으로 전환' : '이중축(이익 확대) 전환'}</button>
         </div>
         <div class="chart-wrap" id="annualChartContainer"></div>
         ${snap.financialsAnnual?.note ? `<p class="prose-p" style="margin-top:8px; margin-bottom:0;">💡 ${esc(snap.financialsAnnual.note)}</p>` : ''}
       </div>
 
-      <div class="card" style="margin-bottom:16px;">
-        <div class="card-header"><div class="card-title">🔭 3대 시나리오</div></div>
-        <div class="grid-3">
-          <div class="scenario-card bull"><div class="sc-title">🟢 긍정 시나리오</div><div class="sc-body">${esc(snap.scenarios?.bull || '-')}</div></div>
-          <div class="scenario-card base"><div class="sc-title">🔵 기준 시나리오</div><div class="sc-body">${esc(snap.scenarios?.base || '-')}</div></div>
-          <div class="scenario-card bear"><div class="sc-title">🔴 부정 시나리오</div><div class="sc-body">${esc(snap.scenarios?.bear || '-')}</div></div>
+      ${(invPts.length && snap.orderInfo?.rows?.length) || invAssump.length ? `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-header"><div class="card-title">🎯 핵심 투자 포인트 및 전제 가정</div></div>
+          <div class="${invAssump.length ? 'grid-equal' : ''}">
+            ${invPts.length ? `
+              <div>
+                <div style="font-size:13px; font-weight:800; color:var(--emerald); margin-bottom:6px;">✅ 긍정 요인 / 투자 포인트</div>
+                <ul class="prose-list">${invPts.map(p => `<li>${esc(p)}</li>`).join('')}</ul>
+              </div>
+            ` : ''}
+            ${invAssump.length ? `
+              <div>
+                <div style="font-size:13px; font-weight:800; color:var(--primary); margin-bottom:6px;">📌 핵심 가정 (지속 점검 조건)</div>
+                <ul class="prose-list">${invAssump.map(a => `<li>${esc(a)}</li>`).join('')}</ul>
+              </div>
+            ` : ''}
+          </div>
         </div>
-      </div>
+      ` : ''}
+
+      ${hasScenarios ? `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-header"><div class="card-title">🔭 전망 시나리오 및 주요 상·하방 변수</div></div>
+          <div class="grid-3">
+            <div class="scenario-card bull"><div class="sc-title">🟢 긍정 시나리오 / 상승 변수</div><div class="sc-body">${esc(snap.scenarios?.bull || '-')}</div></div>
+            <div class="scenario-card base"><div class="sc-title">🔵 기준 시나리오 / 전망 원칙</div><div class="sc-body">${esc(snap.scenarios?.base || '-')}</div></div>
+            <div class="scenario-card bear"><div class="sc-title">🔴 부정 시나리오 / 하락 변수</div><div class="sc-body">${esc(snap.scenarios?.bear || '-')}</div></div>
+          </div>
+        </div>
+      ` : ''}
+
+      ${snap.observationTable ? `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-header">
+            <div class="card-title">🚦 핵심 관찰 지표 (긍정 vs 경계 신호)</div>
+          </div>
+          ${renderGenericTable(snap.observationTable, true)}
+        </div>
+      ` : ''}
+
+      ${(snap.extraSubsections || []).map(ex => `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-header"><div class="card-title">📌 ${esc(ex.title)}</div></div>
+          ${(ex.lines || []).map(l => `<p class="prose-p">${esc(l)}</p>`).join('')}
+          ${(ex.tables || []).map(tb => renderGenericTable(tb)).join('')}
+        </div>
+      `).join('')}
 
       <div class="grid-equal">
         <div class="card">
           <div class="card-header"><div class="card-title">⚖️ 밸류에이션 체크포인트</div></div>
-          <p class="prose-p">${esc(snap.valuation?.notes || '')}</p>
-          <ul class="prose-list">${(snap.valuation?.checkMetrics || []).map(m => `<li>${esc(m)}</li>`).join('')}</ul>
+          ${snap.valuation?.notes ? `<p class="prose-p">${esc(snap.valuation.notes)}</p>` : ''}
+          ${(snap.valuation?.checkMetrics?.length) ? `<ul class="prose-list">${snap.valuation.checkMetrics.map(m => `<li>${esc(m)}</li>`).join('')}</ul>` : ''}
         </div>
         <div class="card">
           <div class="card-header"><div class="card-title">👥 주주 구성 & 원문 출처</div></div>
@@ -465,13 +608,17 @@ function renderTab(comp, snap) {
             <div class="share-bar">${sh.map((s, i) => `<div class="share-seg" style="width:${s.pct}%; background:${palette[i % palette.length]};"></div>`).join('')}</div>
             <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:12px; margin-bottom:10px;">
               ${sh.map((s, i) => `<span><strong style="color:${palette[i % palette.length]};">●</strong> ${esc(s.name)} <strong>${s.pct}%</strong></span>`).join('')}
-              ${snap.shareholders?.totalPct ? `<span>(합계 ${snap.shareholders.totalPct}%)</span>` : ''}
+              ${snap.shareholders?.totalPct ? `<span>(특수관계인 합계 ${snap.shareholders.totalPct}%)</span>` : ''}
             </div>
-          ` : `<p class="prose-p">${esc(snap.shareholders?.text || '')}</p>`}
+          ` : ''}
+          ${snap.shareholders?.text ? `<p class="prose-p">${esc(snap.shareholders.text)}</p>` : ''}
           ${(snap.sources?.length) ? `
-            <ul class="prose-list">
-              ${snap.sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener" style="color:var(--primary); text-decoration:none; font-weight:600;">${esc(s.title)} ↗</a></li>`).join('')}
-            </ul>
+            <div style="border-top:1px solid var(--border); padding-top:8px; margin-top:8px;">
+              <div style="font-size:12px; font-weight:800; margin-bottom:5px; color:var(--text-2);">🔗 참고 공시·출처 링크</div>
+              <ul class="prose-list">
+                ${snap.sources.map(s => `<li><a href="${esc(s.url)}" target="_blank" rel="noopener" style="color:var(--primary); text-decoration:none; font-weight:600;">${esc(s.title)} ↗</a></li>`).join('')}
+              </ul>
+            </div>
           ` : ''}
         </div>
       </div>
@@ -480,50 +627,67 @@ function renderTab(comp, snap) {
 
   if (activeTab === 'financials') {
     const ann = snap.financialsAnnual?.rows || [];
+    const bsTbl = snap.financialsAnnual?.balanceSheetTable || null;
     const q = snap.financialsQuarterly || {};
     return `
       <div class="card" style="margin-bottom:16px;">
         <div class="card-header">
-          <div class="card-title">📊 5개년 연결 재무제표 (억원)</div>
+          <div class="card-title">📊 연결 손익 추이 (단위: 억원)</div>
           <button class="btn-sm" onclick="toggleChartAxis()">${chartAxisMode === 'dual' ? '단일 축 전환' : '이중축 전환'}</button>
         </div>
         <div class="chart-wrap" id="annualChartContainer" style="margin-bottom:14px;"></div>
         <div style="overflow-x:auto;">
           <table class="data-table">
             <thead>
-              <tr><th>연도</th><th class="num">매출액</th><th class="num">영업이익</th><th class="num">순이익</th><th class="num">영업이익률</th></tr>
+              <tr><th>회계연도</th><th class="num">매출액</th><th class="num">영업이익</th><th class="num">순이익</th><th class="num">영업이익률</th></tr>
             </thead>
             <tbody>
               ${ann.map(r => `
                 <tr>
-                  <td><strong>${esc(r.year)}</strong></td>
+                  <td><strong>${esc(r.year)}</strong> ${r.isYtd ? '<span class="badge" style="font-size:10px;">누적</span>' : ''}</td>
                   <td class="num">${fmtNum(r.revenue)}</td>
-                  <td class="num"><strong>${fmtNum(r.opProfit)}</strong></td>
-                  <td class="num">${fmtNum(r.netIncome)}</td>
+                  <td class="num" style="color:${(r.opProfit ?? 0) < 0 ? 'var(--rose)' : 'inherit'};"><strong>${fmtNum(r.opProfit)}</strong></td>
+                  <td class="num" style="color:${(r.netIncome ?? 0) < 0 ? 'var(--rose)' : 'inherit'};">${fmtNum(r.netIncome)}</td>
                   <td class="num">${r.opMargin ?? '-'}%</td>
                 </tr>
               `).join('')}
             </tbody>
           </table>
         </div>
-        ${snap.financialsAnnual?.balanceSheet ? `<p class="prose-p" style="margin-top:10px; margin-bottom:0;">🏦 ${esc(snap.financialsAnnual.balanceSheet)}</p>` : ''}
+        ${snap.financialsAnnual?.avgMargin ? `<p class="prose-p" style="margin-top:8px;">📌 <strong>5개년 단순 평균 영업이익률:</strong> ${esc(snap.financialsAnnual.avgMargin)}</p>` : ''}
+        ${snap.financialsAnnual?.balanceSheet ? `<p class="prose-p" style="margin-top:8px; margin-bottom:0;">🏦 ${esc(snap.financialsAnnual.balanceSheet)}</p>` : ''}
       </div>
+
+      ${bsTbl ? `
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-header"><div class="card-title">🏦 5개년 재무 안정성 추이 (자산·부채·자본)</div></div>
+          ${renderGenericTable(bsTbl)}
+        </div>
+      ` : ''}
 
       <div class="grid-equal">
         <div class="card">
-          <div class="card-header"><div class="card-title">📅 최근 분기·누적 실적</div></div>
+          <div class="card-header"><div class="card-title">📅 최근 분기·누적 실적 상세</div></div>
+          ${q.table ? `<div style="margin-bottom:12px;">${renderGenericTable(q.table)}</div>` : ''}
           ${q.quarterTitle ? `<div style="font-weight:800; font-size:13px; margin-bottom:5px; color:var(--primary);">${esc(q.quarterTitle)}</div>` : ''}
-          <ul class="prose-list" style="margin-bottom:10px;">${(q.quarterItems || []).map(i => `<li>${esc(i)}</li>`).join('')}</ul>
+          ${(q.quarterItems?.length) ? `<ul class="prose-list" style="margin-bottom:10px;">${q.quarterItems.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}
           ${q.cumTitle ? `<div style="font-weight:800; font-size:13px; margin-bottom:5px;">${esc(q.cumTitle)}</div>` : ''}
-          <ul class="prose-list" style="margin-bottom:10px;">${(q.cumItems || []).map(i => `<li>${esc(i)}</li>`).join('')}</ul>
+          ${(q.cumItems?.length) ? `<ul class="prose-list" style="margin-bottom:10px;">${q.cumItems.map(i => `<li>${esc(i)}</li>`).join('')}</ul>` : ''}
+          ${(q.paragraphs || []).filter(p => p !== q.coreTakeaway).map(p => `<p class="prose-p">${esc(p)}</p>`).join('')}
           ${q.coreTakeaway ? `<div style="background:var(--amber-soft); border:1px solid var(--amber-border); padding:9px 11px; border-radius:8px; font-size:12.6px;"><strong>핵심 해석:</strong> ${esc(q.coreTakeaway)}</div>` : ''}
         </div>
         <div class="card">
-          <div class="card-header"><div class="card-title">📑 신규 수주 계약 공시 전체</div></div>
-          <table class="data-table" style="margin-bottom:10px;">
-            <tbody>${(snap.orderInfo?.rows || []).map(r => `<tr><th>${esc(r.key)}</th><td class="num"><strong>${esc(r.value)}</strong></td></tr>`).join('')}</tbody>
-          </table>
-          <ul class="prose-list">${(snap.orderInfo?.notes || []).map(n => `<li>${esc(n)}</li>`).join('')}</ul>
+          <div class="card-header"><div class="card-title">📑 신규 수주·계약 및 운영 현황</div></div>
+          ${(snap.orderInfo?.rows?.length) ? `
+            <table class="data-table" style="margin-bottom:10px;">
+              <tbody>${snap.orderInfo.rows.map(r => `<tr><th>${esc(r.key)}</th><td class="num"><strong>${esc(r.value)}</strong></td></tr>`).join('')}</tbody>
+            </table>
+          ` : (snap.catalyst ? `<p class="prose-p"><strong>촉매 요약:</strong> ${esc(snap.catalyst)}</p>` : '')}
+          ${(snap.orderInfo?.notes?.length) ? `<ul class="prose-list" style="margin-bottom:10px;">${snap.orderInfo.notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
+          ${(snap.operations?.items?.length) ? `
+            <div style="font-size:12.5px; font-weight:800; margin:8px 0 5px;">생산능력 및 수주잔고</div>
+            <ul class="prose-list">${snap.operations.items.map(op => `<li><strong>${esc(op.key)}:</strong> ${esc(op.value)}</li>`).join('')}</ul>
+          ` : ''}
         </div>
       </div>
     `;
@@ -644,6 +808,11 @@ function renderAnnualChart(snap) {
     `;
   }
 
+  const zeroProfitLine = rMin < 0
+    ? `<line x1="${pad.left}" y1="${yR(0)}" x2="${W - pad.right}" y2="${yR(0)}" stroke="#059669" stroke-opacity="0.45" stroke-dasharray="2,2" />`
+    : '';
+  const hasYtd = rows.some(r => r.isYtd);
+
   let bars = '', dots = '';
   const opPts = [], niPts = [];
   rows.forEach((r, idx) => {
@@ -652,18 +821,19 @@ function renderAnnualChart(snap) {
     const rh = Math.max(2, pad.top + plotH - ry);
     const oy = yR(r.opProfit || 0);
     const ny = yR(r.netIncome || 0);
+    const barColor = r.isYtd ? '#6366f1' : '#3b82f6';
     opPts.push(`${cx},${oy}`);
     niPts.push(`${cx},${ny}`);
     bars += `
       <g class="chart-col" data-idx="${idx}" style="cursor:pointer;">
         <rect x="${cx - stepX / 2}" y="${pad.top}" width="${stepX}" height="${plotH}" fill="transparent" />
-        <rect x="${cx - barW / 2}" y="${ry}" width="${barW}" height="${rh}" rx="5" fill="#3b82f6" fill-opacity="0.82" />
+        <rect x="${cx - barW / 2}" y="${ry}" width="${barW}" height="${rh}" rx="5" fill="${barColor}" fill-opacity="${r.isYtd ? '0.68' : '0.82'}" />
         <text x="${cx}" y="${ry - 6}" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--text-2)">${fmtNum(r.revenue)}</text>
         <text x="${cx}" y="${H - 11}" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--text)">${esc(r.year)}</text>
       </g>
     `;
     dots += `
-      <circle cx="${cx}" cy="${oy}" r="4.8" fill="#059669" stroke="#fff" stroke-width="2" pointer-events="none" />
+      <circle cx="${cx}" cy="${oy}" r="4.8" fill="${(r.opProfit ?? 0) < 0 ? '#e11d48' : '#059669'}" stroke="#fff" stroke-width="2" pointer-events="none" />
       <circle cx="${cx}" cy="${ny}" r="4.2" fill="#d97706" stroke="#fff" stroke-width="2" pointer-events="none" />
     `;
   });
@@ -671,12 +841,14 @@ function renderAnnualChart(snap) {
   wrap.innerHTML = `
     <div class="chart-legend">
       <span class="legend-item"><span class="legend-swatch" style="background:#3b82f6;"></span>매출액 (좌측, 억)</span>
+      ${hasYtd ? `<span class="legend-item"><span class="legend-swatch" style="background:#6366f1;"></span>누적 매출 (YTD)</span>` : ''}
       <span class="legend-item"><span class="legend-swatch" style="background:#059669;"></span>영업이익 (${chartAxisMode === 'dual' ? '우측 보조축' : '동일 축'}, 억)</span>
       <span class="legend-item"><span class="legend-swatch" style="background:#d97706;"></span>당기순이익 (${chartAxisMode === 'dual' ? '우측 보조축' : '동일 축'}, 억)</span>
     </div>
     <div class="chart-tooltip" id="finTooltip"></div>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">
       ${grid}
+      ${zeroProfitLine}
       ${bars}
       <polyline fill="none" stroke="#059669" stroke-width="2.6" points="${opPts.join(' ')}" pointer-events="none" />
       <polyline fill="none" stroke="#d97706" stroke-width="2.2" stroke-dasharray="5,3" points="${niPts.join(' ')}" pointer-events="none" />
@@ -691,8 +863,9 @@ function renderAnnualChart(snap) {
       const rect = wrap.getBoundingClientRect();
       const clientX = e.touches ? e.touches[0].clientX : e.clientX;
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      const yTitle = /^\d{4}$/.test(r.year) ? `${r.year}년` : r.year;
       tip.style.display = 'block';
-      tip.innerHTML = `<strong>${esc(r.year)}년</strong><br/>매출: ${fmtNum(r.revenue)}억<br/>영업이익: ${fmtNum(r.opProfit)}억 (${r.opMargin ?? '-'}%)<br/>순이익: ${fmtNum(r.netIncome)}억`;
+      tip.innerHTML = `<strong>${esc(yTitle)}</strong><br/>매출: ${fmtNum(r.revenue)}억<br/>영업이익: ${fmtNum(r.opProfit)}억 (${r.opMargin ?? '-'}%)<br/>순이익: ${fmtNum(r.netIncome)}억`;
       tip.style.left = Math.min(rect.width - 175, Math.max(6, clientX - rect.left + 10)) + 'px';
       tip.style.top = Math.max(6, clientY - rect.top - 68) + 'px';
     };
