@@ -267,6 +267,9 @@ function renderMain() {
   }
 
   const snap = comp.snapshots[selectedSnapshotIdx] || comp.snapshots[0];
+  const isUsd = (snap.valuation?.currency || comp.currency) === 'USD';
+  const finUnitShort = /달러|USD/i.test(snap.financialsAnnual?.unit || '') ? '십억$' : '억';
+  const fmtPrice = p => p ? (isUsd ? '$' + Number(p).toLocaleString('en-US', { maximumFractionDigits: 2 }) : fmtNum(p) + '원') : '미기재';
   const refPrice = snap.valuation?.refPrice || null;
   const curPrice = comp.currentPrice || refPrice || null;
   let returnPctStr = '-';
@@ -330,11 +333,11 @@ function renderMain() {
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:center;">
             <div>
               <div style="font-size:11px; color:var(--text-3);">문서 기준가</div>
-              <div style="font-size:14.5px; font-weight:800;">${refPrice ? fmtNum(refPrice) + '원' : '미기재'}</div>
+              <div style="font-size:14.5px; font-weight:800;">${fmtPrice(refPrice)}</div>
             </div>
             <div>
-              <div style="font-size:11px; color:var(--text-3);">현재가 입력</div>
-              <input type="number" value="${curPrice || ''}" onchange="updatePrice(this.value)" style="padding:4px 7px; font-weight:700; font-size:13px;" />
+              <div style="font-size:11px; color:var(--text-3);">현재가 입력 (${isUsd ? '$' : '원'})</div>
+              <input type="number" step="${isUsd ? '0.01' : '1'}" value="${curPrice || ''}" onchange="updatePrice(this.value)" style="padding:4px 7px; font-weight:700; font-size:13px;" />
             </div>
           </div>
           <div style="display:flex; justify-content:space-between; margin-top:8px; padding-top:6px; border-top:1px dashed var(--border); font-size:12px;">
@@ -348,13 +351,13 @@ function renderMain() {
     <section class="kpi-grid">
       <div class="kpi-card">
         <div class="kpi-label">${latestFin ? `${esc(latestFin.year)} 매출액` : '연간 매출'}</div>
-        <div class="kpi-val">${latestFin ? fmtNum(latestFin.revenue) + '억' : '-'}</div>
-        <div class="kpi-sub">${latestFin ? `영업이익 ${fmtNum(latestFin.opProfit)}억` : '-'}</div>
+        <div class="kpi-val">${latestFin ? fmtNum(latestFin.revenue) + finUnitShort : '-'}</div>
+        <div class="kpi-sub">${latestFin ? `영업이익 ${fmtNum(latestFin.opProfit)}${finUnitShort}` : '-'}</div>
       </div>
       <div class="kpi-card emerald">
         <div class="kpi-label">${latestFin ? `${esc(latestFin.year)} 영업이익률` : '영업이익률'}</div>
         <div class="kpi-val">${latestFin && latestFin.opMargin !== null ? latestFin.opMargin + '%' : '-'}</div>
-        <div class="kpi-sub">${snap.financialsAnnual?.avgMargin ? `5년 평균 ${esc(snap.financialsAnnual.avgMargin)}` : `순이익 ${latestFin ? fmtNum(latestFin.netIncome) + '억' : '-'}`}</div>
+        <div class="kpi-sub">${snap.financialsAnnual?.avgMargin ? `5년 평균 ${esc(snap.financialsAnnual.avgMargin)}` : `순이익 ${latestFin ? fmtNum(latestFin.netIncome) + finUnitShort : '-'}`}</div>
       </div>
       <div class="kpi-card amber">
         <div class="kpi-label">신규 수주 / 잔고</div>
@@ -512,9 +515,10 @@ function renderTab(comp, snap) {
           ` : `
             <div>
               <div class="card-header" style="margin-bottom:8px;">
-                <div class="card-title">⚡ 핵심 촉매 & 투자 포인트</div>
+                <div class="card-title">⚡ 핵심 촉매 & 공시·투자 포인트</div>
               </div>
               ${snap.catalyst ? `<p class="prose-p"><strong>신규 촉매:</strong> ${esc(snap.catalyst)}</p>` : ''}
+              ${(snap.orderInfo?.notes?.length) ? `<ul class="prose-list" style="margin-bottom:8px;">${snap.orderInfo.notes.map(nt => `<li>${esc(nt)}</li>`).join('')}</ul>` : ''}
               ${invPts.length ? `<ul class="prose-list">${invPts.map(pt => `<li>${esc(pt)}</li>`).join('')}</ul>` : ''}
             </div>
           `}
@@ -627,12 +631,13 @@ function renderTab(comp, snap) {
 
   if (activeTab === 'financials') {
     const ann = snap.financialsAnnual?.rows || [];
+    const finUnitLabel = snap.financialsAnnual?.unit || '억원';
     const bsTbl = snap.financialsAnnual?.balanceSheetTable || null;
     const q = snap.financialsQuarterly || {};
     return `
       <div class="card" style="margin-bottom:16px;">
         <div class="card-header">
-          <div class="card-title">📊 연결 손익 추이 (단위: 억원)</div>
+          <div class="card-title">📊 연결 손익 추이 (단위: ${esc(finUnitLabel)})</div>
           <button class="btn-sm" onclick="toggleChartAxis()">${chartAxisMode === 'dual' ? '단일 축 전환' : '이중축 전환'}</button>
         </div>
         <div class="chart-wrap" id="annualChartContainer" style="margin-bottom:14px;"></div>
@@ -838,12 +843,14 @@ function renderAnnualChart(snap) {
     `;
   });
 
+  const unitLabel = /달러|USD/i.test(snap.financialsAnnual?.unit || '') ? '십억$' : '억';
+
   wrap.innerHTML = `
     <div class="chart-legend">
-      <span class="legend-item"><span class="legend-swatch" style="background:#3b82f6;"></span>매출액 (좌측, 억)</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:#3b82f6;"></span>매출액 (좌측, ${unitLabel})</span>
       ${hasYtd ? `<span class="legend-item"><span class="legend-swatch" style="background:#6366f1;"></span>누적 매출 (YTD)</span>` : ''}
-      <span class="legend-item"><span class="legend-swatch" style="background:#059669;"></span>영업이익 (${chartAxisMode === 'dual' ? '우측 보조축' : '동일 축'}, 억)</span>
-      <span class="legend-item"><span class="legend-swatch" style="background:#d97706;"></span>당기순이익 (${chartAxisMode === 'dual' ? '우측 보조축' : '동일 축'}, 억)</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:#059669;"></span>영업이익 (${chartAxisMode === 'dual' ? '우측 보조축' : '동일 축'}, ${unitLabel})</span>
+      <span class="legend-item"><span class="legend-swatch" style="background:#d97706;"></span>당기순이익 (${chartAxisMode === 'dual' ? '우측 보조축' : '동일 축'}, ${unitLabel})</span>
     </div>
     <div class="chart-tooltip" id="finTooltip"></div>
     <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; display:block;">
@@ -865,7 +872,7 @@ function renderAnnualChart(snap) {
       const clientY = e.touches ? e.touches[0].clientY : e.clientY;
       const yTitle = /^\d{4}$/.test(r.year) ? `${r.year}년` : r.year;
       tip.style.display = 'block';
-      tip.innerHTML = `<strong>${esc(yTitle)}</strong><br/>매출: ${fmtNum(r.revenue)}억<br/>영업이익: ${fmtNum(r.opProfit)}억 (${r.opMargin ?? '-'}%)<br/>순이익: ${fmtNum(r.netIncome)}억`;
+      tip.innerHTML = `<strong>${esc(yTitle)}</strong><br/>매출: ${fmtNum(r.revenue)}${unitLabel}<br/>영업이익: ${fmtNum(r.opProfit)}${unitLabel} (${r.opMargin ?? '-'}%)<br/>순이익: ${fmtNum(r.netIncome)}${unitLabel}`;
       tip.style.left = Math.min(rect.width - 175, Math.max(6, clientX - rect.left + 10)) + 'px';
       tip.style.top = Math.max(6, clientY - rect.top - 68) + 'px';
     };
